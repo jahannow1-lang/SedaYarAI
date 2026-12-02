@@ -20,36 +20,62 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
 
       - name: Check ZIP file
         run: |
+          echo "=== ZIP file ==="
           ls -lh SedaYarAI-Android-Source.zip
+
+          echo "=== ZIP structure ==="
           unzip -l SedaYarAI-Android-Source.zip | head -100
 
       - name: Extract source
         run: |
           rm -rf source
-          mkdir source
+          mkdir -p source
+
           unzip -q SedaYarAI-Android-Source.zip -d source
 
-          echo "=== Project structure ==="
+          echo "=== Extracted files ==="
           find source -maxdepth 4 -type f | head -150
+
+      - name: Check Android project
+        run: |
+          cd source/SedaYarAI
+
+          echo "=== Project directory ==="
+          ls -la
+
+          echo "=== Gradle files ==="
+          find . -maxdepth 3 \( \
+            -name "gradlew" -o \
+            -name "settings.gradle" -o \
+            -name "settings.gradle.kts" -o \
+            -name "build.gradle" -o \
+            -name "build.gradle.kts" \
+          \) -print
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.9'
 
       - name: Build APK
         run: |
           cd source/SedaYarAI
 
-          echo "=== Project files ==="
-          ls -la
+          echo "=== Gradle version ==="
+          gradle --version
 
-          echo "=== Gradle files ==="
-          ls -la gradlew gradle/wrapper 2>/dev/null || true
+          echo "=== Gradle build ==="
+          gradle clean assembleDebug --stacktrace --info
 
-          chmod +x gradlew
-
-          ./gradlew assembleDebug --stacktrace --info
+      - name: Find APK
+        run: |
+          echo "=== APK files ==="
+          find source/SedaYarAI -type f -path "*/build/outputs/apk/debug/*.apk" -print
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
