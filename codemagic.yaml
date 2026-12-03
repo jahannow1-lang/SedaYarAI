@@ -8,11 +8,10 @@ workflows:
       java: 17
 
     scripts:
-      - name: Check source ZIP
-        script: |
-          set -e
-          ls -lh SedaYarAI-Android-Source.zip
-          unzip -t SedaYarAI-Android-Source.zip
+  - name: Build Debug APK
+    script: |
+      chmod +x gradlew
+      ./gradlew assembleDebug
 
       - name: Extract project
         script: |
