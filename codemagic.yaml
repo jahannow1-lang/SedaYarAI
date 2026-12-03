@@ -1,41 +1,57 @@
 workflows:
   sedayar-android:
     name: SedaYar AI APK
-    max_build_duration: 120
+    max_build_duration: 60
     instance_type: mac_mini_m2
     environment:
       java: 17
     scripts:
-      - name: Prepare project
+      - name: Find project
         script: |
           set -e
-          ZIP=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
+          echo "== Repo files =="
+          ls -la
+          ZIP=$(ls -t *.zip 2>/dev/null | head -n 1 || true)
           if [ -n "$ZIP" ]; then
+            echo "Using zip: $ZIP"
+            rm -rf source
             mkdir -p source
             unzip -q "$ZIP" -d source
             ROOT=source
           else
+            echo "No zip found, using repo root"
             ROOT=.
           fi
-          SETTINGS=$(find "$ROOT" \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
-          PROJECT=$(dirname "$SETTINGS")
+          SETTINGS=$(find "$ROOT" -maxdepth 3 \( -name "settings.gradle.kts" -o -name "settings.gradle" \) -not -path "*/.github/*" | head -n 1)
+          if [ -z "$SETTINGS" ]; then
+            echo "ERROR: settings.gradle(.kts) not found"
+            find "$ROOT" -maxdepth 3 | head -50
+            exit 1
+          fi
+          PROJECT=$(cd "$(dirname "$SETTINGS")" && pwd)
           echo "Project dir: $PROJECT"
           ls -la "$PROJECT"
-          echo "PROJECT_DIR=$PROJECT" >> $CM_ENV
+          if [ ! -d "$PROJECT/app" ]; then
+            echo "ERROR: app module folder not found"
+            exit 1
+          fi
+          echo "PROJECT_DIR=$PROJECT" >> "$CM_ENV"
+
+      - name: Install Gradle 8.9
+        script: |
+          set -e
+          curl -fsSL https://services.gradle.org/distributions/gradle-8.9-bin.zip -o /tmp/gradle.zip
+          unzip -q -o /tmp/gradle.zip -d /tmp
+          /tmp/gradle-8.9/bin/gradle --version
 
       - name: Build Debug APK
         script: |
           set -e
           cd "$PROJECT_DIR"
           echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
-          if [ -f gradlew ]; then
-            chmod +x gradlew
-            ./gradlew assembleDebug --stacktrace
-          else
-            curl -L https://services.gradle.org/distributions/gradle-8.9-bin.zip -o /tmp/gradle.zip
-            unzip -q /tmp/gradle.zip -d /tmp
-            /tmp/gradle-8.9/bin/gradle assembleDebug --stacktrace
-          fi
+          /tmp/gradle-8.9/bin/gradle :app:assembleDebug --stacktrace --no-daemon
 
     artifacts:
+      - source/**/build/outputs/apk/debug/*.apk
+      - app/build/outputs/apk/debug/*.apk
       - "**/build/outputs/apk/debug/*.apk"
